@@ -1,0 +1,26 @@
+name: hosted-load
+# Run once by hand (Actions tab > hosted-load > Run workflow) to create the schemas in the hosted database,
+# load the data, train the first model in the hosted MLflow and score every customer.
+on:
+  workflow_dispatch:
+
+jobs:
+  load:
+    if: github.repository_owner == 'warsai0222'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      DATABASE_URL: ${{ secrets.DATABASE_URL }}
+      MLFLOW_TRACKING_URI: ${{ secrets.MLFLOW_TRACKING_URI }}
+      MLFLOW_TRACKING_USERNAME: ${{ secrets.MLFLOW_TRACKING_USERNAME }}
+      MLFLOW_TRACKING_PASSWORD: ${{ secrets.MLFLOW_TRACKING_PASSWORD }}
+      MLFLOW_DISABLE_AGENT_HINT: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+      - run: |
+          uv venv --python 3.13
+          uv sync
+          uv pip install -e .
+      - run: .venv/bin/python -m churn init-db
+      - run: .venv/bin/python -m churn all

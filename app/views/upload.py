@@ -35,6 +35,8 @@ C.cards([
            f"About {last.expected_cancellations:.0f} expected to cancel over the next 90 days." if last is not None else ""),
 ])
 st.write("")
+if not C.upload_unlocked():
+    st.stop()
 with st.container(border=True):
     st.subheader("1 · Upload the new extract")
     C.sub("Each month, upload the two refreshed files. Each is a <b>full extract</b> (every customer, every month so far), the same layout as the originals, not just the new rows. "

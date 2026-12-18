@@ -28,6 +28,8 @@ flowchart LR
 | Model | Four models compared; the best is registered in MLflow as `churn-risk-xgb@champion` | `model.py` |
 | App | Reads **gold only**: Overview, Retention, Model, Monthly update | `app/` |
 
+See [docs/HOSTING.md](docs/HOSTING.md) to run everything online instead of on your computer.
+
 ## Run it
 
 Needs Docker and [uv](https://docs.astral.sh/uv/). The two CSV files are included in `data/raw`.

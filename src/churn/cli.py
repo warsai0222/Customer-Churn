@@ -28,6 +28,10 @@ def _run(step: str, as_of: pd.Timestamp | None = None, retrain_if_needed: bool =
         return {"run_id": r["run_id"], "model_version": r["model_version"], "snapshots": r["snapshots"], "customers": r["customers"],
                 "cv_auc": round(champ["auc_all"], 3), "cv_pr_auc": round(champ["pr_auc"], 3),
                 "forward_auc": round(r["forward"]["XGBoost, + usage"]["forward_auc"], 3)}
+    if step == "init-db":
+        from . import db
+        db.init_schemas()
+        return {"schemas": ["bronze", "silver", "gold"]}
     if step == "monitor":
         from . import monitor
         return monitor.run(as_of, retrain_if_needed=retrain_if_needed)
@@ -39,7 +43,7 @@ def _run(step: str, as_of: pd.Timestamp | None = None, retrain_if_needed: bool =
 
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(prog="churn", description="Churn risk platform pipeline")
-    p.add_argument("step", choices=[*STEPS, "monitor", "all"], help="pipeline step to run ('all' runs bronze..score; 'monitor' checks for drift)")
+    p.add_argument("step", choices=[*STEPS, "init-db", "monitor", "all"], help="pipeline step to run ('all' runs bronze..score; 'monitor' checks for drift; 'init-db' creates the schemas in a new database)")
     p.add_argument("--as-of", help="data as-of date, YYYY-MM-DD (default: AS_OF_DATE in .env)")
     p.add_argument("--retrain-if-needed", action="store_true", help="monitor only: retrain, and promote the new model if it is not worse")
     args = p.parse_args(argv)

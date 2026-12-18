@@ -33,6 +33,12 @@ def write_df(df: pd.DataFrame, schema: str, table: str, if_exists: str = "replac
     return len(df)
 
 
+def init_schemas() -> None:
+    """Create the three medallion schemas. The local Docker container does this on first start; a hosted database needs it once."""
+    for name in ("bronze", "silver", "gold"):
+        execute(f"create schema if not exists {name}")
+
+
 def table_exists(schema: str, table: str) -> bool:
     sql = "select 1 from information_schema.tables where table_schema = :s and table_name = :t"
     return not read_df(sql, s=schema, t=table).empty

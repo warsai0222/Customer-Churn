@@ -30,10 +30,24 @@ def _env(name: str, default: str) -> str:
     return os.environ.get(name, default)
 
 
-@lru_cache(maxsize=1)
-def settings() -> Settings:
+def hosted() -> bool:
+    """True when the database is a remote one given as DATABASE_URL (Neon, etc.) rather than the local Docker container."""
+    return bool(os.environ.get("DATABASE_URL"))
+
+
+def _db_url() -> str:
+    url = os.environ.get("DATABASE_URL")
+    if url:                                                    # hosted: e.g. postgresql://user:pw@host/db?sslmode=require
+        if "+psycopg" not in url:
+            url = url.replace("postgres://", "postgresql://", 1).replace("postgresql://", "postgresql+psycopg://", 1)
+        return url
     user, pw = _env("POSTGRES_USER", "churn"), _env("POSTGRES_PASSWORD", "churn_dev_password")
     host, port, db = _env("POSTGRES_HOST", "localhost"), _env("POSTGRES_PORT", "5433"), _env("POSTGRES_DB", "churn_dw")
+    return f"postgresql+psycopg://{user}:{pw}@{host}:{port}/{db}"
+
+
+@lru_cache(maxsize=1)
+def settings() -> Settings:
     raw = Path(_env("RAW_DIR", "data/raw"))
     return Settings(
         root=ROOT,
@@ -41,7 +55,7 @@ def settings() -> Settings:
         reference_dir=ROOT / "data" / "reference",
         as_of=pd.Timestamp(_env("AS_OF_DATE", "2025-12-31")),
         horizon_days=90,
-        db_url=f"postgresql+psycopg://{user}:{pw}@{host}:{port}/{db}",
+        db_url=_db_url(),
         mlflow_uri=_env("MLFLOW_TRACKING_URI", "http://127.0.0.1:5000"),
         mlflow_experiment=_env("MLFLOW_EXPERIMENT", "churn-risk"),
         model_name=_env("MLFLOW_MODEL_NAME", "churn-risk-xgb"),

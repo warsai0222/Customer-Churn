@@ -100,6 +100,36 @@ def gold_ready() -> bool:
         return False
 
 
+def upload_unlocked() -> bool:
+    """The upload page can overwrite the data, so it needs a password whenever it runs online.
+
+    Set UPLOAD_PASSWORD in the host's secrets. Locally (no DATABASE_URL) and with no password set, the page stays open.
+    A hosted app with no password set stays locked.
+    """
+    import hmac
+    import os
+
+    from churn.config import hosted
+
+    pw = os.environ.get("UPLOAD_PASSWORD", "")
+    if not pw:
+        if hosted():
+            st.info("Monthly updates are turned off on this site.")
+            return False
+        return True
+    if st.session_state.get("upload_ok"):
+        return True
+    with st.container(border=True):
+        st.subheader("Password needed")
+        entered = st.text_input("Password to upload a new month of data", type="password", key="upload_pw")
+        if entered and hmac.compare_digest(entered.encode(), pw.encode()):
+            st.session_state["upload_ok"] = True
+            st.rerun()
+        elif entered:
+            st.error("That password is not right.")
+    return False
+
+
 def require_gold() -> None:
     if not gold_ready():
         st.error("The dashboard data is not available right now. Please check back shortly.")

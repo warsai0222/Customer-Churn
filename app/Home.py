@@ -1,5 +1,11 @@
 """Churn risk platform: entry point. Pages read only from the gold layer."""
+import sys
+from pathlib import Path
+
 import streamlit as st
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))   # hosted runs do not pip-install the project itself
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import common
 from churn import dashboard as D

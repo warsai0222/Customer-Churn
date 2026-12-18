@@ -1,0 +1,40 @@
+[project]
+name = "churn-risk-platform"
+version = "0.1.0"
+description = "Customer churn risk platform: medallion pipeline (bronze/silver/gold), MLflow-tracked model, and a Streamlit app."
+readme = "README.md"
+requires-python = ">=3.13,<3.14"
+dependencies = [
+  # Versions below are the ones the analysis notebook was developed with. Changing xgboost, scikit-learn or pandas
+  # can change scores, so the parity tests will fail if these drift.
+  "pandas==3.1.2",
+  "numpy",
+  "scipy",
+  "scikit-learn==1.10.0",
+  "xgboost==3.4.1",
+  "shap==0.54.1",
+  "sqlalchemy>=2.0",
+  "psycopg[binary]>=3.2",
+  "mlflow>=3.0",
+  "streamlit>=1.40",
+  "plotly>=5.24",
+  "python-dotenv",
+  "matplotlib",
+]
+
+[dependency-groups]
+dev = ["pytest>=8", "ruff"]
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+markers = ["db: needs the PostgreSQL service", "parity: compares against the analysis notebook's outputs"]
+
+[tool.ruff]
+line-length = 120

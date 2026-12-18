@@ -133,8 +133,12 @@ def evaluate(L: pd.DataFrame) -> dict:
             "design": X, "y": y}
 
 
-def train(register: bool = True, as_of: pd.Timestamp | None = None) -> dict:
-    """Run the comparison, refit the champion on all labelled snapshots, log everything to MLflow, and store the model card."""
+def train(register: bool = True, as_of: pd.Timestamp | None = None, gate: bool = False) -> dict:
+    """Run the comparison, refit the champion on all labelled snapshots, log everything to MLflow, and store the model card.
+
+    With gate=True the new version only becomes the champion if its forward-in-time AUC is within 0.01 of the current
+    champion's; otherwise it is registered as 'challenger' and the app keeps using the old model.
+    """
     s = settings()
     as_of = as_of or s.as_of
     snap = db.read_df("select * from gold.customer_snapshots order by customer_id, month_end")
@@ -181,11 +185,15 @@ def train(register: bool = True, as_of: pd.Timestamp | None = None) -> dict:
         sig = infer_signature(X_all.head(50), final.predict_proba(X_all.head(50))[:, 1])
         info = mlflow.xgboost.log_model(final, name="model", signature=sig, input_example=X_all.head(3),
                                         registered_model_name=s.model_name if register else None)
-        version = None
+        version, promoted = None, True
         if register:
             client = MlflowClient()
             version = max(int(v.version) for v in client.search_model_versions(f"name='{s.model_name}'"))
-            client.set_registered_model_alias(s.model_name, "champion", str(version))
+            if gate and db.table_exists("gold", "model_card"):
+                prev = json.loads(db.read_df("select metrics_json from gold.model_card order by trained_at desc limit 1").iloc[0, 0])
+                promoted = champ["forward_auc"] >= prev["forward"]["XGBoost, + usage"]["forward_auc"] - 0.01
+            client.set_registered_model_alias(s.model_name, "champion" if promoted else "challenger", str(version))
+            mlflow.set_tag("promoted", str(promoted))
         run_id = parent.info.run_id
 
     card = pd.DataFrame([{"run_id": run_id, "model_name": s.model_name, "model_version": version, "trained_at": trained_at,
@@ -195,9 +203,11 @@ def train(register: bool = True, as_of: pd.Timestamp | None = None) -> dict:
                           "forward_train_end": str(pd.Timestamp(L.month_end[ev["tr_mask"]].max()).date()),
                           "forward_test_start": str(pd.Timestamp(L.month_end[ev["te_mask"]].min()).date()),
                           "forward_test_end": str(pd.Timestamp(L.month_end[ev["te_mask"]].max()).date())}])
+    if not promoted:                       # a challenger is kept in MLflow only; the app keeps showing the champion
+        return {"run_id": run_id, "model_version": version, "promoted": False, "cv": ev["cv"], "forward": ev["forward"]}
     db.write_df(card, "gold", "model_card")
     for name, frame in {"model_calibration_cv": cal_cv, "model_bands_cv": band_cv, "model_calibration_forward": cal_fw,
                         "model_bands_forward": band_fw, "model_importance": imp}.items():
         db.write_df(frame.astype({c: "str" for c in frame.columns if str(frame[c].dtype) == "category"}), "gold", name)
-    return {"run_id": run_id, "model_version": version, "cv": ev["cv"], "forward": ev["forward"], "snapshots": len(L),
+    return {"run_id": run_id, "model_version": version, "promoted": True, "cv": ev["cv"], "forward": ev["forward"], "snapshots": len(L),
             "customers": int(L.customer_id.nunique()), "base_rate": float(y.mean()), "model_uri": info.model_uri}

@@ -54,6 +54,17 @@ Open **Monthly update** in the app and upload the new `subscriptions.csv` and `u
 
 The same flow runs from the command line: `python -m churn --as-of 2025-12-31 all`.
 
+## Monitoring and retraining (background, not in the app)
+
+`make monitor` (or `python -m churn monitor`) checks whether the model is still fit for purpose. Run it once a month after the update.
+
+- **Input drift:** each model input is compared with the data the champion was trained on, using PSI (under 0.10 stable, 0.10-0.25 watch, over 0.25 drift). Tenure is reported but never counted, because a customer base ages by itself.
+- **Score drift:** the same comparison on the risk scores.
+- **Real accuracy:** each month's scores are kept; once a prediction's 90 days are over, AUC and the predicted-vs-actual cancellation rate are measured on it (needs about 200 finished predictions).
+- **Decision:** `ok`, `watch` or `retrain`. Retrain is recommended when scores or three or more inputs drift, accuracy falls by 0.05 AUC, calibration is off by 5 points, or the model is over 180 days old. The rules are in `monitor.decide`.
+- `make monitor RETRAIN=1` also retrains when needed. The new version becomes champion only if its forward-in-time AUC is within 0.01 of the old one; otherwise it is kept as `challenger`.
+- Results go to `gold.monitor_log`, `gold.drift_features` and the MLflow experiment `churn-monitoring`.
+
 ## Method in brief
 
 - A customer's label is whether they cancel within **90 days** of a month-end snapshot. Snapshots are grouped by customer for cross-validation, and a forward-in-time test checks the model on later months.

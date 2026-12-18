@@ -1,4 +1,4 @@
-.PHONY: help setup data up down bronze silver gold train score pipeline mlflow mlflow-stop app test test-fast lint demo clean-db
+.PHONY: monitor help setup data up down bronze silver gold train score pipeline mlflow mlflow-stop app test test-fast lint demo clean-db
 
 SHELL := /bin/bash
 PY := .venv/bin/python
@@ -41,6 +41,9 @@ train:  ## train the models, log to MLflow, promote the champion (needs `make ml
 
 score:  ## score current customers and build next-best actions
 	$(PY) -m churn score
+
+monitor:  ## check for data drift and model decay; add RETRAIN=1 to retrain and promote when needed
+	$(PY) -m churn monitor $(if $(RETRAIN),--retrain-if-needed)
 
 pipeline:  ## run every step in order (needs `make up` and `make mlflow`)
 	$(PY) -m churn all

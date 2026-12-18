@@ -49,7 +49,7 @@ Open **Monthly update** in the app and upload the new `subscriptions.csv` and `u
 - The dashboard date is the end of the latest usage month in the files.
 - Both files are checked in memory first (columns, dates, no sign-ups after that date). Nothing is stored if a check fails.
 - An older extract than the one loaded is refused unless you tick the rollback box.
-- Retraining is optional. By default customers are scored with the current champion model.
+- The upload scores customers with the current champion model. Retraining runs separately from the command line (`make train`), so the app never exposes the MLflow server.
 - Afterwards the page shows what changed: customers who moved into the highest risk band, the biggest risers and new customers.
 
 The same flow runs from the command line: `python -m churn --as-of 2025-12-31 all`.

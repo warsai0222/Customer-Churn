@@ -1,5 +1,4 @@
 """Monthly update: upload the new subscriptions + usage extracts, re-run the pipeline, and see what changed."""
-import urllib.request
 
 import pandas as pd
 import streamlit as st
@@ -16,14 +15,6 @@ def _validate(sub_bytes: bytes, usage_bytes: bytes, allow_older: bool):
         rep = refresh.Report()
         rep.errors.append(str(e))
         return rep
-
-
-def _mlflow_up() -> bool:
-    try:
-        urllib.request.urlopen(f"{C.S.mlflow_uri}/health", timeout=1)  # noqa: S310  (local tracking server)
-        return True
-    except OSError:
-        return False
 
 
 def _run_history() -> pd.DataFrame:
@@ -83,14 +74,9 @@ else:
     if rep.ok:
         with st.container(border=True):
             st.subheader("3 · Run the update")
-            up = _mlflow_up()
-            C.sub("Loads the files, cleans them, rebuilds the monthly snapshots and scores every customer with the current champion model. "
-                  "Retraining is optional: the model learns from history, so it needs refreshing now and then, not every month.")
-            retrain = st.checkbox("Also retrain the model on the new data", value=False, disabled=not up,
-                                  help="Needs the MLflow server (make mlflow)." if not up else "Takes about a minute; logs a new run and promotes the new version.")
-            if not up:
-                st.caption("MLflow is not running, so scoring will fail too. Start it with `make mlflow`, then reload this page.")
-            if st.button("Run the monthly update", type="primary", disabled=not up):
+            C.sub("Loads the files, cleans them, rebuilds the monthly snapshots and scores every customer with the current model.")
+            retrain = False
+            if st.button("Run the monthly update", type="primary"):
                 lines: list[str] = []
                 with st.status("Running the monthly update", expanded=True) as status:
                     def progress(step: str, msg: str) -> None:
@@ -123,7 +109,7 @@ if res:
         ])
         if "train" in res:
             t = res["train"]
-            st.info(f"Model retrained: version {t['model_version']} is now the champion. Cross-validated AUC {t['cv_auc']:.3f}, forward-in-time AUC {t['forward_auc']:.3f}.")
+            st.info(f"Model retrained: version {t['model_version']} is now live. Cross-validated AUC {t['cv_auc']:.3f}, forward-in-time AUC {t['forward_auc']:.3f}.")
         mv = refresh.movers()
         if mv:
             st.markdown("**Newly in the highest-risk band since the previous month**")

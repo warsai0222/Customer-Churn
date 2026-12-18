@@ -11,7 +11,7 @@ import common as C
 T = C.model_tables()
 C.section("Model · how the risk score was built and how well it works")
 if "model_card" not in T or T["model_card"].empty:
-    st.info("No model has been trained yet. Run `make train` (with `make mlflow` running) and refresh.")
+    st.info("The model results are not available yet. Please check back shortly.")
     st.stop()
 
 card = T["model_card"].sort_values("trained_at").iloc[-1]
@@ -19,7 +19,7 @@ metrics = json.loads(card.metrics_json)
 champ_cv, champ_fw = metrics["cv"]["XGBoost, + usage"], metrics["forward"]["XGBoost, + usage"]
 
 C.cards([
-    C.card("Model", text=f"<b>{C.e(card.model_name)}</b>", note=f"version {C.e(card.model_version)} · alias <b>champion</b> · trained {C.e(str(card.trained_at)[:16])} UTC"),
+    C.card("Model", text=f"<b>{C.e(card.model_name)}</b>", note=f"version {C.e(card.model_version)} · trained {C.e(str(card.trained_at)[:16])} UTC"),
     C.card("Cross-validated AUC", C.e(f"{champ_cv['auc_all']:.3f}"), f"PR-AUC {champ_cv['pr_auc']:.3f}. Five folds; a customer is never in both train and test."),
     C.card("Forward-in-time AUC", C.e(f"{champ_fw['forward_auc']:.3f}"),
            f"Trained on snapshots to {C.e(card.forward_train_end)}, tested on {C.e(card.forward_test_start)} to {C.e(card.forward_test_end)}."),
@@ -75,8 +75,5 @@ with st.container(border=True):
     st.plotly_chart(fig.update_yaxes(automargin=True, showgrid=False), width="stretch", key="imp")
 
 with st.container(border=True):
-    st.subheader("Experiment tracking")
-    st.markdown(f"Every training run, its metrics, the calibration tables, the SHAP plot and the registered model are tracked in MLflow. "
-                f"Run id `{card.run_id}`. Open the MLflow UI at {C.S.mlflow_uri} (start it with `make mlflow`).")
     with st.expander("Model settings"):
         st.json(json.loads(card.params_json))

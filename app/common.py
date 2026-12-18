@@ -102,7 +102,7 @@ def gold_ready() -> bool:
 
 def require_gold() -> None:
     if not gold_ready():
-        st.error("The gold tables are not available. Start the database and run the pipeline: `make up`, `make mlflow`, `make pipeline`.")
+        st.error("The dashboard data is not available right now. Please check back shortly.")
         st.stop()
 
 

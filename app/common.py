@@ -96,7 +96,12 @@ def cards(items: list[str]) -> None:
 
 def gold_ready() -> bool:
     try:
-        return all(db.table_exists("gold", t) for t in ("customers", "customer_actions", "action_playbook"))
+        missing = [t for t in ("customers", "customer_actions", "action_playbook") if not db.table_exists("gold", t)]
+        if missing:
+            from sqlalchemy.engine import make_url
+            u = make_url(S.db_url)
+            logging.getLogger("churn.app").error("connected, but gold tables are missing: %s (database host=%s, db=%s)", missing, u.host, u.database)
+        return not missing
     except SQLAlchemyError as exc:
         # Visitors see a friendly message; the cause goes to the server log (host only, never the password).
         from sqlalchemy.engine import make_url

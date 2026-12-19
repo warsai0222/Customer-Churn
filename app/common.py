@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import html
+import logging
 
 import pandas as pd
 import streamlit as st
@@ -96,7 +97,12 @@ def cards(items: list[str]) -> None:
 def gold_ready() -> bool:
     try:
         return all(db.table_exists("gold", t) for t in ("customers", "customer_actions", "action_playbook"))
-    except SQLAlchemyError:
+    except SQLAlchemyError as exc:
+        # Visitors see a friendly message; the cause goes to the server log (host only, never the password).
+        from sqlalchemy.engine import make_url
+        u = make_url(S.db_url)
+        logging.getLogger("churn.app").error("gold tables unavailable: %s: %s (database host=%s, db=%s)", type(exc).__name__,
+                                             str(exc).splitlines()[0][:200] if str(exc) else "", u.host, u.database)
         return False
 
 

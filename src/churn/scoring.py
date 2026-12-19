@@ -15,8 +15,8 @@ from .config import settings
 from .features import CAT, USE, training_rows, usage_features
 from .model import BAND_EDGES, BAND_LABELS, base_of
 from .playbook import PLAY
+from .thresholds import T
 
-LOW_USE = 2.5          # recent workouts a month below this counts as "not using it"
 GROUP = {"w3": "usage", "w_last": "usage", "w_all": "usage", "zero3": "usage", "trend": "trend", "cls3": "classes", "tix3": "tickets",
          "tenure_days": "tenure", "plan_type": "plan", "plan_tier": "tier", "acquisition_channel": "channel", "primary_device": "device",
          "age_group": "age"}
@@ -32,31 +32,31 @@ def situation(d: pd.DataFrame) -> np.ndarray:
     ann = (d.plan_type == "annual").values
     mon = ~ann
     t, w3, tr = d.tenure_days.values, d.w3.values, d.trend.values
-    low = (w3 < LOW_USE) | ((tr < -1.5) & (w3 < 4))                  # low usage, or falling and not high
+    low = (w3 < T.situations.low_usage_per_month) | ((tr < -T.situations.falling_drop) & (w3 < T.situations.falling_but_under))  # low usage, or falling and not high
     s = np.full(len(d), "stable", dtype=object)
-    s[mon & (t < 100)] = "early"
+    s[mon & (t < T.situations.early_days)] = "early"
     s[low] = "disengaged"
-    renew = ann & (t >= 240) & (t < 365)                              # the weeks before the first renewal at day 365
+    renew = ann & (t >= T.situations.renewal_start_days) & (t < T.situations.renewal_end_days)                              # the weeks before the first renewal at day 365
     s[renew & low] = "renewal_low"
     s[renew & ~low] = "renewal_ok"
-    s[ann & (t >= 365) & ~low] = "renewed"                           # already renewed once
+    s[ann & (t >= T.situations.renewal_end_days) & ~low] = "renewed"                           # already renewed once
     return s
 
 
 def _why(r, grp):
     """A reason is only shown when it is true for that customer. Tier, device and age are left out: weak and not actionable."""
-    if grp == "usage" and r.w3 < 4:
+    if grp == "usage" and r.w3 < T.reasons.low_usage_under:
         return f"Low usage ({r.w3:.1f} workouts a month recently)"
     if grp == "trend" and pd.notna(r.trend) and r.trend < 0:
         return "Usage has been falling"
-    if grp == "classes" and r.cls3 < 0.5:
+    if grp == "classes" and r.cls3 < T.reasons.classes_under:
         return "No classes booked recently"
     if grp == "tickets" and r.tix3 > 0:
         return "Recent support tickets"
     if grp == "tenure":
         if r.plan_type == "annual":
-            return "Approaching annual renewal" if r.tenure_days >= 270 else "Mid-way through an annual plan"
-        return "Early in the plan (first 3 months)" if r.tenure_days < 100 else "Monthly plan, past the first 3 months"
+            return "Approaching annual renewal" if r.tenure_days >= T.reasons.approaching_renewal_days else "Mid-way through an annual plan"
+        return "Early in the plan (first 3 months)" if r.tenure_days < T.situations.early_days else "Monthly plan, past the first 3 months"
     if grp == "plan":
         return "Monthly plan, can leave at any time" if r.plan_type == "monthly" else None
     if grp == "channel":
@@ -95,7 +95,7 @@ def build_actions(cur: pd.DataFrame, silent: pd.DataFrame, evidence: pd.DataFram
     """Situation, flags, evidence rates and reasons for everyone subscribed at the as-of date."""
     c = cur.copy()
     c["situation"] = situation(c)
-    c["flag_tickets"] = (c.tix3 >= 2).astype(int)
+    c["flag_tickets"] = (c.tix3 >= T.flags.tickets_3m).astype(int)
     c["flag_promo"] = ((c.plan_type == "monthly") & (c.acquisition_channel == "promo_offer")).astype(int)
     c["risk_pct"] = c.risk_score.rank(pct=True).round(3)                 # share of scored customers with a lower or equal score
     c["situation_rate"] = c.situation.map(evidence["mean"]).round(3)
@@ -111,7 +111,7 @@ def build_actions(cur: pd.DataFrame, silent: pd.DataFrame, evidence: pd.DataFram
         ["customer_id", "plan_type", "plan_tier", "acquisition_channel", "signup_month", "tenure_days", "risk_band", "situation",
          "situation_rate", "situation_n", "flag_tickets", "flag_promo", "status"]]
     for k in ("reason_1", "reason_2", "reason_3"):                       # reason wording agrees with the day-240 renewal rule
-        m = (acts[k] == "Mid-way through an annual plan") & (acts.tenure_days >= 240)
+        m = (acts[k] == "Mid-way through an annual plan") & (acts.tenure_days >= T.situations.renewal_start_days)
         acts.loc[m, k] = "Approaching annual renewal"
     acts = pd.concat([acts, s2], ignore_index=True)
     assert acts.customer_id.is_unique
@@ -136,7 +136,7 @@ def _log_run(acts: pd.DataFrame, sc: pd.DataFrame, as_of: pd.Timestamp, source: 
     """One row per scoring run, and each month's scores kept so the app can show who moved."""
     log = pd.DataFrame([{"as_of": as_of, "ran_at": pd.Timestamp.now(tz="UTC"), "source": source, "model_version": version,
                          "subscribed": len(acts), "scored": len(sc), "needs_review": len(acts) - len(sc),
-                         "expected_cancellations": float(sc.risk_score.sum()), "highest_band": int((sc.risk_band == BAND_LABELS[3]).sum())}])
+                         "expected_cancellations": float(sc.risk_score.sum()), "highest_band": int((sc.risk_band == BAND_LABELS[-1]).sum())}])
     db.write_df(log, "gold", "run_log", if_exists="append")
     if db.table_exists("gold", "score_history"):
         db.execute("delete from gold.score_history where as_of = :a", a=as_of)

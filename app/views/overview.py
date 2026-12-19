@@ -5,6 +5,7 @@ import streamlit as st
 import charts
 import common as C
 from churn import dashboard as D
+from churn.thresholds import T
 
 AS_OF = C.as_of()
 d_all = C.customers()
@@ -124,7 +125,7 @@ with st.container(border=True):
                   f"({C.b(fs['lastLeft'], 'int')} in {C.b(C.mon(fs['lastMonth']))}) shrink the base to {C.b(fs['lastActive'], 'int')}.")
         if flow.rate.notna().any():
             C.insight(f"On average {C.b(fs['rateAvg'], 'pct1')} of customers cancel in a given month, ranging from {C.b(fs['rateMin'], 'pct1')} to {C.b(fs['rateMax'], 'pct1')}. "
-                      f"The latest month was {C.b(fs['rateLast'], 'pct1')}. Months with fewer than 200 customers are left out.", tag="Churn rate")
+                      f"The latest month was {C.b(fs['rateLast'], 'pct1')}. Months with fewer than {T.display.min_month_customers} customers are left out.", tag="Churn rate")
 
 # ---- lifecycle
 C.section("Customer lifecycle")
@@ -167,7 +168,7 @@ with st.container(border=True):
     b_.plotly_chart(charts.cohort_rate(co, cs["overall60"] if cs else None), width="stretch", key="cohort_rate")
     if cs:
         C.insight(f"60-day churn ranges from {C.b(cs['lowRate'], 'pct1')} ({C.e(cs['lowMonth'])} signups) to {C.b(cs['highRate'], 'pct1')} ({C.e(cs['highMonth'])}), "
-                  f"across months with at least 20 signups. Across all signups in the filter it is {C.b(cs['overall60'], 'pct1')} (dashed line).")
+                  f"across months with at least {T.display.min_cohort_signups} signups. Across all signups in the filter it is {C.b(cs['overall60'], 'pct1')} (dashed line).")
 
 # ---- annual deep dive (ignores the plan type filter)
 C.section("Deep dive · annual plans (ignores the plan type filter)")

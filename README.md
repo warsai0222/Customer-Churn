@@ -67,6 +67,13 @@ The same flow runs from the command line: `python -m churn --as-of 2025-12-31 al
 - `make monitor RETRAIN=1` also retrains when needed. The new version becomes champion only if its forward-in-time AUC is within 0.01 of the old one; otherwise it is kept as `challenger`.
 - Results go to `gold.monitor_log`, `gold.drift_features` and the MLflow experiment `churn-monitoring`.
 
+## Thresholds
+
+Every cut-off (what counts as low usage, the renewal window, the risk bands, the display minimums, the drift limits) lives in
+[`src/churn/thresholds.toml`](src/churn/thresholds.toml), with a note on what each one does and where it came from. Edit a number and run
+`make score` (or the monthly update) to apply it. The file is validated on load, and `tests/test_thresholds.py` pins the defaults to the values
+the analysis was built on. Most are judgement calls made from the notebook's charts, not tuned values.
+
 ## Method in brief
 
 - A customer's label is whether they cancel within **90 days** of a month-end snapshot. Snapshots are grouped by customer for cross-validation, and a forward-in-time test checks the model on later months.

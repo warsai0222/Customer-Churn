@@ -14,6 +14,7 @@ import pandas as pd
 
 from . import bronze, db
 from .config import settings
+from .thresholds import T
 
 TEXT_COLS = ["plan_type", "plan_tier", "acquisition_channel", "primary_device", "age_group", "churned", "cancel_reason"]
 SUB_COLUMNS = ["customer_id", "signup_date", "plan_type", "plan_tier", "monthly_price", "acquisition_channel", "primary_device",
@@ -95,7 +96,7 @@ def clean_usage(u_raw: pd.DataFrame, subs: pd.DataFrame, as_of: pd.Timestamp) ->
 
     per_cust = u.groupby("customer_id").agg(avg_workouts=("workouts_completed", "mean"))   # heavy users: Q3 + 3*IQR fence
     q1, q3 = per_cust.avg_workouts.quantile([.25, .75])
-    fence = q3 + 3 * (q3 - q1)
+    fence = q3 + T.cleaning.heavy_user_iqr_multiplier * (q3 - q1)
     heavy = per_cust[per_cust.avg_workouts > fence]
 
     flags["usage_partial"] = flags.months_missing > 0

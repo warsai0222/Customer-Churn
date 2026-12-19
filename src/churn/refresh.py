@@ -14,6 +14,7 @@ from pathlib import Path
 import pandas as pd
 
 from . import bronze, db, features, marts, scoring, silver
+from .thresholds import BAND_LABELS
 
 REQUIRED = {
     "subscriptions": ["customer_id", "signup_date", "plan_type", "plan_tier", "monthly_price", "acquisition_channel", "primary_device",
@@ -155,7 +156,7 @@ def movers(top: int = 10) -> dict[str, pd.DataFrame]:
     old = db.read_df("select * from gold.score_history where as_of = :a", a=dates[1]).set_index("customer_id")
     both = cur.join(old, lsuffix="_now", rsuffix="_before", how="inner").dropna(subset=["risk_score_now", "risk_score_before"])
     both["change"] = both.risk_score_now - both.risk_score_before
-    top_band = "35% and over"
+    top_band = BAND_LABELS[-1]
     newly = both[(both.risk_band_now == top_band) & (both.risk_band_before != top_band)].sort_values("risk_score_now", ascending=False)
     risers = both.sort_values("change", ascending=False)
     cols = ["risk_score_before", "risk_score_now", "change", "situation_now"]

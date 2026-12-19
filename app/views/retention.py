@@ -4,6 +4,7 @@ import streamlit as st
 import charts
 import common as C
 from churn import dashboard as D
+from churn.thresholds import T
 
 AS_OF = C.as_of()
 A = C.actions()
@@ -139,7 +140,7 @@ C.cards([
     C.card(f"Expected cancellations by end of {C.horizon_month(AS_OF)}", C.e(D.fmt(S_["expected"], "d0")),
            "Every customer's score added up. A rough guide: on the latest test the scores ran a little high, so the real number may be lower."),
     C.card("Highest-risk customers", C.e(D.fmt(S_["topN"], "int")),
-           f"A score of 35% or more. They are {C.b(S_['topShare'], 'pct0')} of those scored but about {C.b(S_['topExpShare'], 'pct0')} of the expected cancellations."),
+           f"A score of {T.bands.edges[-1]:.0%} or more. They are {C.b(S_['topShare'], 'pct0')} of those scored but about {C.b(S_['topExpShare'], 'pct0')} of the expected cancellations."),
 ])
 st.write("")
 a, b_ = st.columns(2)

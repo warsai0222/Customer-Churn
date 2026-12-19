@@ -19,13 +19,14 @@ from sklearn.metrics import roc_auc_score
 from . import db
 from .config import settings
 from .features import CAT, USE, training_rows
+from .thresholds import T
 
 NUMERIC = ["tenure_days", *USE]
-PSI_WATCH, PSI_DRIFT = 0.10, 0.25
-MAX_MODEL_AGE_DAYS = 180
-MIN_MATURED = 200            # matured predictions needed before realised accuracy is trusted
-AUC_DROP, CAL_GAP = 0.05, 0.05
-FEATURES_DRIFTED_TO_RETRAIN = 3
+PSI_WATCH, PSI_DRIFT = T.monitoring.psi_watch, T.monitoring.psi_drift      # all from thresholds.toml
+MAX_MODEL_AGE_DAYS = T.monitoring.max_model_age_days
+MIN_MATURED = T.monitoring.min_matured            # matured predictions needed before realised accuracy is trusted
+AUC_DROP, CAL_GAP = T.monitoring.auc_drop, T.monitoring.calibration_gap
+FEATURES_DRIFTED_TO_RETRAIN = T.monitoring.drifted_features_to_retrain
 AGEING = {"tenure_days"}      # grows by itself as the customer base matures, so it is reported but never counted as drift
 NEEDS_HISTORY = {"trend"}     # empty for customers under 6 months old; compare only where it exists
 

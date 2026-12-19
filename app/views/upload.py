@@ -5,6 +5,7 @@ import streamlit as st
 
 import common as C
 from churn import db, refresh
+from churn.thresholds import BAND_LABELS
 
 
 @st.cache_data(show_spinner=False)
@@ -103,11 +104,11 @@ if res:
         st.subheader("What changed")
         C.sub(f"Scores now run to {C.dfmt(res['as_of'])} and look 90 days ahead, to the end of {C.horizon_month(res['as_of'])}.")
         d_exp = f"{sc['expected_cancellations'] - pv['expected_cancellations']:+.0f} vs last run" if pv else ""
-        d_top = f"{sc['bands']['35% and over'] - int(pv['highest_band']):+d} vs last run" if pv else ""
+        d_top = f"{sc['bands'][BAND_LABELS[-1]] - int(pv['highest_band']):+d} vs last run" if pv else ""
         C.cards([
             C.card("Customers scored", C.e(f"{sc['scored']:,}"), f"{sc['needs_review']} need review."),
             C.card("Expected cancellations", C.e(f"{sc['expected_cancellations']:.0f}"), d_exp),
-            C.card("Highest-risk customers", C.e(f"{sc['bands']['35% and over']:,}"), d_top),
+            C.card("Highest-risk customers", C.e(f"{sc['bands'][BAND_LABELS[-1]]:,}"), d_top),
         ])
         if "train" in res:
             t = res["train"]

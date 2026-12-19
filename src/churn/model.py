@@ -30,11 +30,13 @@ from sklearn.preprocessing import StandardScaler
 from . import db
 from .config import settings
 from .features import CAT, USE, training_rows
+from .thresholds import BAND_EDGES as _BAND_EDGES
+from .thresholds import BAND_LABELS as _BAND_LABELS
+from .thresholds import T
 
 XGB_PARAMS = {"n_estimators": 250, "max_depth": 3, "learning_rate": 0.05, "subsample": 0.8, "colsample_bytree": 0.8,
               "n_jobs": 4, "verbosity": 0, "random_state": 0}
-BAND_EDGES = [0, .10, .20, .35, 1.0]
-BAND_LABELS = ["under 10%", "10-20%", "20-35%", "35% and over"]
+BAND_EDGES, BAND_LABELS = _BAND_EDGES, _BAND_LABELS     # from thresholds.toml
 NICE = {"w3": "recent workouts (3-month avg)", "w_last": "workouts last month", "w_all": "workouts since signup", "trend": "usage trend",
         "cls3": "classes booked", "tix3": "support tickets", "zero3": "months with no workouts", "tenure_days": "days since signup",
         "plan_type": "plan type", "plan_tier": "plan tier", "acquisition_channel": "acquisition channel", "primary_device": "device",
@@ -60,7 +62,7 @@ def design(L: pd.DataFrame) -> dict[str, pd.DataFrame]:
 
 def cv_scores(make, X: pd.DataFrame, y: np.ndarray, grp: np.ndarray, fill: bool = False) -> np.ndarray:
     oof = np.zeros(len(X))
-    for tr, te in GroupKFold(5).split(X, y, grp):                    # a customer is never in both train and test
+    for tr, te in GroupKFold(T.model.cv_folds).split(X, y, grp):                    # a customer is never in both train and test
         Xt, Xe = X.iloc[tr], X.iloc[te]
         if fill:
             med = Xt.median()
@@ -72,8 +74,8 @@ def cv_scores(make, X: pd.DataFrame, y: np.ndarray, grp: np.ndarray, fill: bool 
 def forward_masks(L: pd.DataFrame) -> tuple[np.ndarray, np.ndarray]:
     """Test = the last three labelled month-ends; train = month-ends at least three months before them (no overlap)."""
     ends = np.sort(L.month_end.unique())
-    test_ends = ends[-3:]
-    train_end = pd.Timestamp(test_ends[0]) - pd.offsets.MonthEnd(4)
+    test_ends = ends[-T.model.forward_test_months:]
+    train_end = pd.Timestamp(test_ends[0]) - pd.offsets.MonthEnd(T.model.forward_gap_months)
     return (L.month_end <= train_end).values, L.month_end.isin(test_ends).values
 
 
@@ -136,7 +138,7 @@ def evaluate(L: pd.DataFrame) -> dict:
 def train(register: bool = True, as_of: pd.Timestamp | None = None, gate: bool = False) -> dict:
     """Run the comparison, refit the champion on all labelled snapshots, log everything to MLflow, and store the model card.
 
-    With gate=True the new version only becomes the champion if its forward-in-time AUC is within 0.01 of the current
+    With gate=True the new version only becomes the champion if its forward-in-time AUC is within promote_tolerance (thresholds.toml) of the current
     champion's; otherwise it is registered as 'challenger' and the app keeps using the old model.
     """
     s = settings()
@@ -157,7 +159,7 @@ def train(register: bool = True, as_of: pd.Timestamp | None = None, gate: bool =
     with mlflow.start_run(run_name=f"train-as-of-{as_of.date()}") as parent:
         mlflow.log_params({"as_of": str(as_of.date()), "horizon_days": s.horizon_days, "snapshots_used": len(L),
                            "customers_used": L.customer_id.nunique(), "base_rate": round(float(y.mean()), 4), "n_features": X_all.shape[1],
-                           "cv": "GroupKFold(5) by customer", **{f"xgb_{k}": v for k, v in XGB_PARAMS.items()}})
+                           "cv": f"GroupKFold({T.model.cv_folds}) by customer", **{f"xgb_{k}": v for k, v in XGB_PARAMS.items()}})
         for name in ev["cv"]:                                                   # one child run per compared model
             with mlflow.start_run(run_name=name, nested=True):
                 mlflow.log_param("model", name)
@@ -191,7 +193,7 @@ def train(register: bool = True, as_of: pd.Timestamp | None = None, gate: bool =
             version = max(int(v.version) for v in client.search_model_versions(f"name='{s.model_name}'"))
             if gate and db.table_exists("gold", "model_card"):
                 prev = json.loads(db.read_df("select metrics_json from gold.model_card order by trained_at desc limit 1").iloc[0, 0])
-                promoted = champ["forward_auc"] >= prev["forward"]["XGBoost, + usage"]["forward_auc"] - 0.01
+                promoted = champ["forward_auc"] >= prev["forward"]["XGBoost, + usage"]["forward_auc"] - T.model.promote_tolerance
             client.set_registered_model_alias(s.model_name, "champion" if promoted else "challenger", str(version))
             mlflow.set_tag("promoted", str(promoted))
         run_id = parent.info.run_id

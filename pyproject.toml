@@ -32,6 +32,9 @@ build-backend = "setuptools.build_meta"
 [tool.setuptools.packages.find]
 where = ["src"]
 
+[tool.setuptools.package-data]
+churn = ["thresholds.toml"]
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 markers = ["db: needs the PostgreSQL service", "parity: compares against the analysis notebook's outputs"]

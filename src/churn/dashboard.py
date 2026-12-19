@@ -9,7 +9,9 @@ from dataclasses import dataclass
 
 import pandas as pd
 
-BANDS = ["under 10%", "10-20%", "20-35%", "35% and over"]
+from .thresholds import BAND_LABELS, T
+
+BANDS = list(BAND_LABELS)
 DIMLABEL = {"plan_type": "Plan type", "plan_tier": "Plan tier", "acquisition_channel": "Acquisition channel",
             "primary_device": "Primary device", "age_group": "Age group"}
 
@@ -106,7 +108,7 @@ def hazard(d: pd.DataFrame, plan: str) -> pd.DataFrame:
         inside = at_risk & (t < hi)
         ev, ce = int((inside & (c == 1)).sum()), int((inside & (c == 0)).sum())
         eff = int(at_risk.sum()) - ce / 2
-        out.append({"month": k + 1, "type": plan, "atRisk": int(at_risk.sum()), "events": ev, "hazard": ev / eff if eff >= 60 else None})
+        out.append({"month": k + 1, "type": plan, "atRisk": int(at_risk.sum()), "events": ev, "hazard": ev / eff if eff >= T.display.hazard_min_at_risk else None})
     return pd.DataFrame(out)
 
 
@@ -130,7 +132,7 @@ def surv_at(pts: pd.DataFrame, t: float):
 
 
 def km_groups(d: pd.DataFrame, dim: str) -> dict[str, tuple[int, pd.DataFrame]]:
-    return {g: (len(v), km_curve(v)) for g, v in sorted(d.groupby(dim)) if len(v) >= 20}
+    return {g: (len(v), km_curve(v)) for g, v in sorted(d.groupby(dim)) if len(v) >= T.display.min_group}
 
 
 def km_summary(d: pd.DataFrame) -> dict:
@@ -176,7 +178,7 @@ def cohort_summary(d: pd.DataFrame, as_of: pd.Timestamp | None = None) -> dict |
     d = _mature(d, as_of)
     ms = []
     for m, v in d.groupby(d.signup_date.dt.strftime("%Y-%m")):
-        if len(v) >= 20:
+        if len(v) >= T.display.min_cohort_signups:
             ms.append((m, int(((v.churn == 1) & (v.tenure_days <= 60)).sum()) / len(v)))
     if not ms:
         return None
@@ -220,7 +222,7 @@ def flow_rows(d: pd.DataFrame, start: pd.Timestamp, as_of: pd.Timestamp) -> pd.D
         n, c = int(new_by.get(key, 0)), int(out_by.get(key, 0))
         exposed = active + n
         active += n - c
-        rows.append({"month": key, "joined": n, "left": c, "active": active, "exposed": exposed, "rate": c / exposed if exposed >= 200 else None})
+        rows.append({"month": key, "joined": n, "left": c, "active": active, "exposed": exposed, "rate": c / exposed if exposed >= T.display.min_month_customers else None})
     return pd.DataFrame(rows)
 
 

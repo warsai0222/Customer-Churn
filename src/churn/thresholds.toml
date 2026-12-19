@@ -1,0 +1,47 @@
+# Every cut-off the platform uses, in one place. Edit a number, then re-run `make score` (or the monthly update) to apply it.
+# Basis: most of these are judgement calls made from the notebook's charts, not values optimised on the data. The notes say which.
+# Not here, because they are baked into column names and wording: the 90-day horizon, the 3-month usage windows,
+# and the annual analysis markers at day 300 and day 365.
+
+[situations]            # who counts as "not using it", "new", "near renewal"  (notebook section 16: "chosen from the distributions")
+low_usage_per_month = 2.5     # average workouts a month over the last 3 months; strictly below this is "low usage"
+falling_drop = 1.5            # ...or the 3-month average has fallen by more than this versus the 3 months before it
+falling_but_under = 4.0       # ...while still below this (a fall from a high level is not alarming)
+early_days = 100              # a monthly customer younger than this is "early" (about the first 3 months)
+renewal_start_days = 240      # annual customers enter the renewal window here: gives about 60 days of notice before day 300
+renewal_end_days = 365        # ...and leave it at the first renewal day
+
+[flags]
+tickets_3m = 2                # this many support tickets in the last 3 months raises the support flag
+
+[reasons]               # "why the model scores them this way" is shown only when true by these tests
+low_usage_under = 4.0         # "Low usage (x workouts a month recently)"
+classes_under = 0.5           # "No classes booked recently" (average classes a month, last 3 months)
+approaching_renewal_days = 270  # annual wording: "approaching renewal" from here, otherwise "mid-way"
+
+[bands]                 # the four risk bands; labels are generated from these three cut-points
+edges = [0.10, 0.20, 0.35]    # under 10%, 10-20%, 20-35%, 35% and over. Judgement: round numbers that split customers into usable groups
+
+[model]
+cv_folds = 5                  # grouped cross-validation: a customer is never in both training and test
+forward_test_months = 3       # the forward-in-time test uses the last this-many labelled months
+forward_gap_months = 4        # training stops this many months before the test starts, so the 90-day labels cannot overlap
+promote_tolerance = 0.01      # a retrained model replaces the champion if its forward AUC is within this of the old one
+
+[monitoring]            # background drift checks (see monitor.py). PSI rules of thumb are the usual industry ones.
+psi_watch = 0.10              # PSI from here: worth watching
+psi_drift = 0.25              # PSI from here: a real shift
+drifted_features_to_retrain = 3   # this many drifted inputs recommends a retrain
+auc_drop = 0.05               # accuracy on finished predictions this far below the training test result recommends a retrain
+calibration_gap = 0.05        # predicted vs actual cancellation rate this far apart recommends a retrain
+max_model_age_days = 180      # retrain at least this often
+min_matured = 200             # finished predictions needed before accuracy and calibration are trusted
+
+[display]               # smallest samples the dashboard will draw a number or a line for
+hazard_min_at_risk = 60       # "risk by month of life": customer-months at risk in a window
+min_group = 20                # a comparison group (survival curves) needs at least this many customers
+min_cohort_signups = 20       # a signup-month cohort needs at least this many customers
+min_month_customers = 200     # the monthly churn rate needs at least this many customers in the month
+
+[cleaning]
+heavy_user_iqr_multiplier = 3 # a customer is a "heavy user" above Q3 + this x IQR of average workouts (so the line is set by the data)

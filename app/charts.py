@@ -1,6 +1,7 @@
 """Plotly versions of the dashboard charts. Each function takes the frames from churn.dashboard and returns a figure."""
 from __future__ import annotations
 
+import pandas as pd
 import plotly.graph_objects as go
 
 from churn import dashboard as D
@@ -8,6 +9,7 @@ from common import BAND_OPACITY, C0, C1, REF
 
 FONT = dict(size=12)
 GRID = "rgba(128,128,128,.22)"
+PLAN_COLOR = {"monthly": C0, "annual": C1}     # a plan type keeps its color on every chart
 pct0 = lambda v: f"{v:.0%}"  # noqa: E731
 pct1 = lambda v: f"{v:.1%}"  # noqa: E731
 n0 = lambda v: f"{v:,.0f}"  # noqa: E731
@@ -19,6 +21,16 @@ def _base(fig: go.Figure, height: int, legend: bool = True, ml: int = 50, mr: in
                       hoverlabel=dict(font_size=12))
     fig.update_xaxes(showline=False, gridcolor=GRID, zeroline=False)
     fig.update_yaxes(showline=False, gridcolor=GRID, zeroline=False)
+    return fig
+
+
+def _month_axis(fig: go.Figure, max_labels: int = 5) -> go.Figure:
+    """Category month axis ("2025-07"): label every nth month horizontally as "Jul 2025" instead of tilting all of them."""
+    cats = list(dict.fromkeys(str(x) for t in fig.data for x in (t.x if t.x is not None else [])))
+    step = max(1, -(-len(cats) // max_labels))
+    shown = cats[::step]
+    fig.update_xaxes(type="category", tickmode="array", tickvals=shown, tickangle=0, showgrid=False,
+                     ticktext=[pd.Timestamp(c + "-01").strftime("%b %Y") if len(c) == 7 else c for c in shown])
     return fig
 
 
@@ -36,7 +48,7 @@ def seg_chart(rows, overall, dim_label: str) -> go.Figure:
         fig.add_vline(x=overall, line_dash="dash", line_color=REF, line_width=1.5)
         fig.add_annotation(x=overall, y=1.0, yref="paper", text=f"All customers in the filter ({pct1(overall)})", showarrow=False,
                            yshift=12, font=dict(size=11, color=REF))
-    _base(fig, 60 + 56 * len(names), legend=False, ml=10, mr=120)
+    _base(fig, max(250, 60 + 56 * len(names)), legend=False, ml=10, mr=120)
     fig.update_xaxes(tickformat=".0%", range=[0, max(0.5, float(r.hi.max()) * 1.1)])
     fig.update_yaxes(automargin=True, showgrid=False)
     return fig
@@ -47,14 +59,14 @@ def flow_bars(f) -> go.Figure:
     fig = go.Figure([go.Bar(x=f.month, y=f.joined, name="New customers", marker_color=C0, hovertext=hover, hoverinfo="text"),
                      go.Bar(x=f.month, y=f.left, name="Canceled", marker_color=C1, hovertext=hover, hoverinfo="text")])
     fig.update_layout(barmode="group", bargap=0.2)
-    return _base(fig, 300, mb=70).update_xaxes(tickangle=-40, showgrid=False, type="category")
+    return _month_axis(_base(fig, 320, mb=44, mt=40))
 
 
 def flow_active(f) -> go.Figure:
     hover = [f"<b>{x.month}</b><br>{n0(x.active)} customers still subscribed at month end<br>+{n0(x.joined)} joined, −{n0(x.left)} canceled" for x in f.itertuples()]
     fig = go.Figure(go.Scatter(x=f.month, y=f.active, mode="lines+markers", line=dict(color=C0, width=2), marker=dict(size=8, color=C0, line=dict(width=2, color="white")),
                                hovertext=hover, hoverinfo="text", name="Active customers"))
-    _base(fig, 300, legend=False, mb=70, ml=60).update_xaxes(tickangle=-40, showgrid=False, type="category")
+    _month_axis(_base(fig, 320, legend=False, mb=44, ml=60, mt=40))
     return fig.update_yaxes(rangemode="tozero", tickformat=",")
 
 
@@ -64,8 +76,8 @@ def flow_rate(f, avg) -> go.Figure:
     fig = go.Figure(go.Scatter(x=r.month, y=r.rate, mode="lines+markers", line=dict(color=C1, width=2), marker=dict(size=8, color=C1, line=dict(width=2, color="white")),
                                hovertext=hover, hoverinfo="text", name="Monthly churn rate"))
     if avg is not None:
-        fig.add_hline(y=avg, line_dash="dash", line_color=REF, annotation_text=f"Average {pct1(avg)}", annotation_position="top left")
-    _base(fig, 280, legend=False, mb=70).update_xaxes(tickangle=-40, showgrid=False, type="category")
+        fig.add_hline(y=avg, line_dash="dash", line_color=REF, annotation_text=f"Average {pct1(avg)}", annotation_position="bottom right")
+    _month_axis(_base(fig, 320, legend=False, mb=44, mt=40))
     return fig.update_yaxes(tickformat=".0%", rangemode="tozero")
 
 
@@ -86,7 +98,7 @@ def km_chart(groups: dict) -> go.Figure:
     palette = [C0, C1, "#2a9d6f", "#8e5bd0", "#c4a000", "#d6336c"]
     fig = go.Figure()
     for i, (g, (n, pts)) in enumerate(groups.items()):
-        fig.add_trace(go.Scatter(x=pts.t, y=pts.s, mode="lines", line=dict(color=palette[i % len(palette)], width=2, shape="hv"),
+        fig.add_trace(go.Scatter(x=pts.t, y=pts.s, mode="lines", line=dict(color=PLAN_COLOR.get(str(g), palette[i % len(palette)]), width=2, shape="hv"),
                                  name=f"{D.label(g)} (n={n0(n)})", hovertemplate=f"{D.label(g)}: %{{y:.1%}} still subscribed<extra></extra>"))
     max_t = max((p.t.max() for _, p in groups.values()), default=400)
     if max(400, max_t) >= 365:
@@ -112,8 +124,8 @@ def reasons_chart(r) -> go.Figure:
 def cohort_n(c) -> go.Figure:
     fig = go.Figure(go.Bar(x=c.month, y=c.customers, marker_color=C0, hovertext=[f"<b>{x.month}</b><br>{n0(x.customers)} new customers" for x in c.itertuples()],
                            hoverinfo="text", name="New customers"))
-    _base(fig, 260, legend=False, mb=70).update_xaxes(tickangle=-40, showgrid=False, type="category")
-    return fig.update_layout(title=dict(text="New customers by signup month", font=dict(size=13), x=0))
+    _month_axis(_base(fig, 280, legend=False, mb=44))
+    return fig
 
 
 def cohort_rate(c, overall) -> go.Figure:
@@ -122,8 +134,7 @@ def cohort_rate(c, overall) -> go.Figure:
                                hovertext=hover, hoverinfo="text", name="60-day churn"))
     if overall is not None:
         fig.add_hline(y=overall, line_dash="dash", line_color=REF)
-    _base(fig, 260, legend=False, mb=70).update_xaxes(tickangle=-40, showgrid=False, type="category")
-    fig.update_layout(title=dict(text="Canceled within 60 days, by signup month", font=dict(size=13), x=0))
+    _month_axis(_base(fig, 280, legend=False, mb=44))
     return fig.update_yaxes(tickformat=".0%", rangemode="tozero")
 
 
@@ -170,7 +181,7 @@ def sit_chart(rows) -> go.Figure:
     fig = go.Figure(go.Bar(y=v.title, x=v.expected, orientation="h", marker_color=C0, hovertext=hover, hoverinfo="text",
                            text=[f"about {x.expected:.0f} · {n0(x.customers)} customers" + (f" · {pct0(x.pastRate)} cancelled in the past" if x.pastRate is not None else "")
                                  for x in v.itertuples()], textposition="outside", cliponaxis=False))
-    _base(fig, 80 + 52 * len(v), legend=False, ml=10, mr=250)
+    _base(fig, 80 + 52 * len(v), legend=False, ml=10, mr=330)
     fig.update_xaxes(range=[0, float(v.expected.max()) * 1.05], showgrid=False, showticklabels=False)
     return fig.update_yaxes(automargin=True, showgrid=False)
 

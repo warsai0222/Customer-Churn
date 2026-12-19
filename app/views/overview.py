@@ -71,9 +71,10 @@ C.cards([
                                              "reason said it was too expensive. Consider step-down pricing or a plan switch when the offer ends."),
 ])
 
-# ---- segments
+# ---- segments and reasons, side by side
 st.write("")
-with st.container(border=True):
+seg_col, rea_col = st.columns([1.15, 1])
+with seg_col.container(border=True):
     h1, h2 = st.columns([3, 1])
     h1.subheader("Churn rate by segment")
     seg_by = h2.selectbox("Group by", list(D.DIMLABEL), format_func=D.DIMLABEL.get, key="seg_by")
@@ -85,29 +86,45 @@ with st.container(border=True):
         C.insight(f"<b>{C.e(D.label(top.group))}</b> has the highest churn ({C.b(top.rate, 'pct1')}) and <b>{C.e(D.label(low.group))}</b> the lowest "
                   f"({C.b(low.rate, 'pct1')}), a gap of {C.b((top.rate - low.rate) * 100, 'd1')} percentage points.")
 
+with rea_col.container(border=True):
+    st.subheader("Why customers cancel")
+    C.sub("Stated reasons, as a share of customers who canceled and gave one.")
+    rs = D.reasons(d_all, d)
+    if len(rs):
+        st.plotly_chart(charts.reasons_chart(rs), width="stretch", key="reasons")
+    else:
+        st.info("No customers match these filters.")
+    rm = D.reason_meta(d)
+    if rm["topReason"]:
+        C.insight(f"<b>{C.e(rm['topReason'])}</b> is the most common stated reason ({C.b(rm['topShare'], 'pct0')} of the {C.b(rm['stated'], 'int')} customers who gave one). "
+                  f"{C.b(rm['unknown'], 'int')} customers who canceled gave no reason and are left out of the chart.")
+
+
 # ---- flow
 C.section("Customers over time")
 flow = D.flow_rows(d, d_all.signup_date.min(), AS_OF)
 fs = D.flow_summary(flow)
 with st.container(border=True):
     st.subheader("Joining, leaving and staying")
-    C.sub("New and canceled customers in each calendar month (left), and how many are still subscribed at the end of each month (right). "
+    C.sub("New and canceled customers in each calendar month, how many are still subscribed at the end of each month, and the monthly churn rate: customers who "
+          "canceled as a share of everyone subscribed at any point in the month, which puts months of different size on a fair footing (dashed line is the average). "
           f"The data has no signups after {d_all.signup_date.max():%B %Y}.")
-    a, b_ = st.columns(2)
+    a, b_, c_ = st.columns([1.35, 1, 1])
+    a.markdown("**New and canceled customers**")
     a.plotly_chart(charts.flow_bars(flow), width="stretch", key="flow_bars")
+    b_.markdown("**Customers still subscribed**")
     b_.plotly_chart(charts.flow_active(flow), width="stretch", key="flow_active")
+    c_.markdown("**Monthly churn rate**")
+    if fs and flow.rate.notna().any():
+        c_.plotly_chart(charts.flow_rate(flow, fs["rateAvg"]), width="stretch", key="flow_rate")
+    else:
+        c_.info("Too few customers in this filter to show a monthly rate.")
     if fs:
-        C.insight(f"The customer base peaked at {C.b(fs['peakActive'], 'int')} in {C.b(fs['peakMonth'])}. With no new signups after that in this data, cancellations "
-                  f"({C.b(fs['lastLeft'], 'int')} in {C.b(fs['lastMonth'])}) shrink the base to {C.b(fs['lastActive'], 'int')}.")
-        st.markdown("**Monthly churn rate**")
-        C.sub("Customers who canceled in a month, as a share of everyone subscribed at any point in it. This puts months on a fair footing, since a bigger base naturally "
-              "loses more customers. Months with fewer than 200 customers are left out, and the dashed line is the average.")
+        C.insight(f"The customer base peaked at {C.b(fs['peakActive'], 'int')} in {C.b(C.mon(fs['peakMonth']))}. With no new signups after that in this data, cancellations "
+                  f"({C.b(fs['lastLeft'], 'int')} in {C.b(C.mon(fs['lastMonth']))}) shrink the base to {C.b(fs['lastActive'], 'int')}.")
         if flow.rate.notna().any():
-            st.plotly_chart(charts.flow_rate(flow, fs["rateAvg"]), width="stretch", key="flow_rate")
             C.insight(f"On average {C.b(fs['rateAvg'], 'pct1')} of customers cancel in a given month, ranging from {C.b(fs['rateMin'], 'pct1')} to {C.b(fs['rateMax'], 'pct1')}. "
-                      f"The latest month was {C.b(fs['rateLast'], 'pct1')}.")
-        else:
-            st.info("Too few customers in this filter to show a monthly rate.")
+                      f"The latest month was {C.b(fs['rateLast'], 'pct1')}. Months with fewer than 200 customers are left out.", tag="Churn rate")
 
 # ---- lifecycle
 C.section("Customer lifecycle")
@@ -138,27 +155,15 @@ with right.container(border=True):
     ks = D.km_summary(d)
     C.insight(f"{C.b(ks['s30'], 'pct1')} of customers are still subscribed after 30 days, {C.b(ks['s90'], 'pct1')} after 90 days and {C.b(ks['s365'], 'pct1')} after 12 months.")
 
-# ---- reasons
-with st.container(border=True):
-    st.subheader("Why customers cancel")
-    C.sub("Stated reasons, as a share of customers who canceled and gave one.")
-    rs = D.reasons(d_all, d)
-    if len(rs):
-        st.plotly_chart(charts.reasons_chart(rs), width="stretch", key="reasons")
-    else:
-        st.info("No customers match these filters.")
-    rm = D.reason_meta(d)
-    if rm["topReason"]:
-        C.insight(f"<b>{C.e(rm['topReason'])}</b> is the most common stated reason ({C.b(rm['topShare'], 'pct0')} of the {C.b(rm['stated'], 'int')} customers who gave one). "
-                  f"{C.b(rm['unknown'], 'int')} customers who canceled gave no reason and are left out of the chart.")
-
 # ---- cohorts
 with st.container(border=True):
     st.subheader("Do newer customers churn more?")
     C.sub("New customers by signup month, and the share of each month's signups who canceled within 60 days. Every signup has at least 60 days of history, so months compare fairly.")
     co, cs = D.cohorts(d, AS_OF), D.cohort_summary(d, AS_OF)
     a, b_ = st.columns(2)
+    a.markdown("**New customers by signup month**")
     a.plotly_chart(charts.cohort_n(co), width="stretch", key="cohort_n")
+    b_.markdown("**Canceled within 60 days, by signup month**")
     b_.plotly_chart(charts.cohort_rate(co, cs["overall60"] if cs else None), width="stretch", key="cohort_rate")
     if cs:
         C.insight(f"60-day churn ranges from {C.b(cs['lowRate'], 'pct1')} ({C.e(cs['lowMonth'])} signups) to {C.b(cs['highRate'], 'pct1')} ({C.e(cs['highMonth'])}), "
@@ -201,8 +206,8 @@ findings = [
     "which means usage data, is the next thing to examine.",
 ]
 with st.container(border=True):
-    for i, f in enumerate(findings, 1):
-        st.markdown(f"<div class='finding'><span class='n'>{i}</span><span>{f}</span></div>", unsafe_allow_html=True)
+    st.markdown("<div class='findings'>" + "".join(f"<div class='finding'><span class='n'>{i}</span><span>{f}</span></div>"
+                                                   for i, f in enumerate(findings, 1)) + "</div>", unsafe_allow_html=True)
 
 with st.expander("Definitions"):
     st.markdown(

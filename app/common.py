@@ -18,23 +18,24 @@ BAND_OPACITY = [0.35, 0.55, 0.78, 1.0]
 
 CSS = """
 <style>
-.block-container{max-width:1180px;padding-top:4.5rem}
-.cardrow{display:grid;gap:16px;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));align-items:stretch}
+.block-container{max-width:1760px;padding:4.5rem clamp(1rem,3vw,3.5rem) 3rem}
+.cardrow{display:grid;gap:16px;margin-bottom:16px;grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr));align-items:stretch}
 .ttl{display:block;margin:4px 0 8px;font-family:Georgia,serif;font-weight:400;font-size:34px;line-height:1.1}
 .lede{margin:0 0 8px;font-size:18px;max-width:860px;line-height:1.45}
-.sec{margin:22px 0 4px;font-size:12px;letter-spacing:.08em;text-transform:uppercase;opacity:.6;font-weight:600}
+.sec{margin:0 0 12px;padding-top:30px;font-size:12px;letter-spacing:.08em;text-transform:uppercase;opacity:.6;font-weight:600}
 .card{border:1px solid rgba(128,128,128,.28);border-radius:8px;padding:16px 18px;height:100%;box-sizing:border-box}
 .card .lab{font-size:12px;letter-spacing:.06em;text-transform:uppercase;opacity:.6;margin:0 0 6px}
 .card .big{font-family:Georgia,serif;font-size:34px;line-height:1.15;margin:0;font-variant-numeric:tabular-nums}
 .card .big small{font-family:inherit;font-size:13px;opacity:.6}
-.card .note{margin:6px 0 0;font-size:12px;opacity:.7;line-height:1.4}
-.card .txt{margin:0;line-height:1.5}
+.card .note{margin:8px 0 0;font-size:13px;opacity:.75;line-height:1.4}
+.card .txt{margin:0;line-height:1.55;font-size:16px}
 .sub{margin:2px 0 8px;font-size:13px;opacity:.7;line-height:1.4}
-.insight{margin:8px 0 0;padding:10px 12px;border-left:3px solid rgba(128,128,128,.4);font-size:14px;line-height:1.5}
+.insight{margin:14px 0 6px;padding:10px 12px;border-left:3px solid rgba(128,128,128,.4);font-size:14px;line-height:1.5}
 .insight .tag{font-size:11px;letter-spacing:.08em;text-transform:uppercase;opacity:.6;margin-right:8px;font-weight:600}
 .flag{margin-top:14px;padding:10px 12px;border-left:3px solid #d99a00;background:rgba(128,128,128,.07)}
 .flag .lab{font-size:12px;letter-spacing:.06em;text-transform:uppercase;opacity:.7;margin:0 0 4px}
 .avoid{margin:8px 0 0;line-height:1.5}
+.findings{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,460px),1fr));gap:6px 40px}
 .finding{display:grid;grid-template-columns:32px 1fr;gap:10px;line-height:1.5;margin-bottom:12px}
 .finding .n{font-family:Georgia,serif;font-size:24px;opacity:.55;line-height:1.2}
 .chip{display:inline-block;padding:1px 8px;border-left:3px solid rgba(128,128,128,.4);font-size:12px}
@@ -45,6 +46,14 @@ CSS = """
 
 def dfmt(ts: pd.Timestamp) -> str:
     return f"{ts.day} {ts:%b %Y}"
+
+
+def mon(ym: str) -> str:
+    """'2025-10' -> 'Oct 2025' (leaves anything else unchanged)."""
+    try:
+        return pd.Timestamp(f"{ym}-01").strftime("%b %Y") if len(str(ym)) == 7 else str(ym)
+    except ValueError:
+        return str(ym)
 
 
 def horizon_month(ts: pd.Timestamp) -> str:

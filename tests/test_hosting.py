@@ -64,6 +64,6 @@ at.secrets["DATABASE_URL"] = "postgres://churn:churn_dev_password@localhost:5433
 at.run()
 assert not at.exception and not at.error, [e.value for e in at.error]
 '''
-    r = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, timeout=240,
+    r = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, timeout=240, check=False,
                        env={**os.environ, "POSTGRES_PORT": "1", "DATABASE_URL": ""})
     assert r.returncode == 0, r.stderr[-500:]

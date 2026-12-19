@@ -12,8 +12,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 try:
     import os
     for _k in st.secrets:
-        if isinstance(st.secrets[_k], str):
-            os.environ.setdefault(_k, st.secrets[_k])
+        if isinstance(st.secrets[_k], str) and not os.environ.get(_k):
+            os.environ[_k] = st.secrets[_k]
 except Exception:  # noqa: BLE001  (no secrets file locally; nothing to copy)
     pass
 

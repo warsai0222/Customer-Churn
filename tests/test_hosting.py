@@ -47,3 +47,23 @@ def test_upload_page_asks_for_the_password(monkeypatch):
     assert not at.file_uploader
     at.text_input[0].set_value("s3cret").run()
     assert not at.exception and len(at.file_uploader) == 2
+
+
+@pytest.mark.db
+def test_secrets_reach_the_settings_before_they_are_read():
+    """Hosted bug: Streamlit exposes secrets as env vars only once st.secrets is read, after the settings had been built."""
+    import os
+    import subprocess
+    import sys
+    from pathlib import Path
+    root = Path(__file__).resolve().parents[1]
+    code = f'''
+from streamlit.testing.v1 import AppTest
+at = AppTest.from_file({str(root / "app" / "Home.py")!r}, default_timeout=120)
+at.secrets["DATABASE_URL"] = "postgres://churn:churn_dev_password@localhost:5433/churn_dw"
+at.run()
+assert not at.exception and not at.error, [e.value for e in at.error]
+'''
+    r = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, timeout=240,
+                       env={**os.environ, "POSTGRES_PORT": "1", "DATABASE_URL": ""})
+    assert r.returncode == 0, r.stderr[-500:]

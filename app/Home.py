@@ -7,6 +7,16 @@ import streamlit as st
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))   # hosted runs do not pip-install the project itself
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
+# Hosted: Streamlit only exposes secrets as environment variables once st.secrets is first read, and the settings are read when
+# `common` is imported. Copy them across first. With no secrets file (local use) this does nothing.
+try:
+    import os
+    for _k in st.secrets:
+        if isinstance(st.secrets[_k], str):
+            os.environ.setdefault(_k, st.secrets[_k])
+except Exception:  # noqa: BLE001  (no secrets file locally; nothing to copy)
+    pass
+
 import common
 from churn import dashboard as D
 

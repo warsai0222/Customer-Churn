@@ -9,13 +9,18 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 # Hosted: Streamlit only exposes secrets as environment variables once st.secrets is first read, and the settings are read when
 # `common` is imported. Copy them across first. With no secrets file (local use) this does nothing.
+import logging
+import os
+
 try:
-    import os
-    for _k in st.secrets:
+    _names = list(st.secrets)
+    for _k in _names:
         if isinstance(st.secrets[_k], str) and not os.environ.get(_k):
             os.environ[_k] = st.secrets[_k]
-except Exception:  # noqa: BLE001  (no secrets file locally; nothing to copy)
-    pass
+    # Names only, never values: lets the owner see in the server log whether the secrets arrived.
+    logging.getLogger("churn.app").warning("secrets visible to the app: %s | DATABASE_URL set: %s", sorted(map(str, _names)), bool(os.environ.get("DATABASE_URL")))
+except Exception as _exc:  # noqa: BLE001  (no secrets file locally; on a host this line says why they did not load)
+    logging.getLogger("churn.app").warning("could not read secrets (%s) | DATABASE_URL set: %s", type(_exc).__name__, bool(os.environ.get("DATABASE_URL")))
 
 import common
 from churn import dashboard as D
